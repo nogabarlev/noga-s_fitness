@@ -11,7 +11,8 @@ const src = f => !f[2] ? art() : /^(https:|data:)/.test(f[2]) ? f[2] : LOCAL[f[2
 const pic = f => `<img loading="lazy" src="${src(f)}" alt="${f[0]}" onerror="this.onerror=null; this.src=art()">`;
 let view = 'סופר', query = '', exCat = 'רגליים', exSel = null;
 let cat = 'הכל', sel = null;
-const QUOTES = ['כל חזרה נחשבת', 'עקביות מנצחת שלמות', 'כוח נבנה בשקט', 'צעד קטן הוא עדיין צעד', 'גם מנוחה היא חלק מהאימון', 'את חזקה יותר ממה שנדמה לך'];
+const QUOTES = ['את חזקה יותר מאתמול', 'כל חזרה מקרבת אותך', 'עקביות מנצחת שלמות', 'הגוף שלך מסוגל ליותר ממה שנדמה לך', 'גם צעד קטן הוא התקדמות', 'גם מנוחה היא חלק מהאימון', 'את עושה את זה בשביל עצמך'];
+const daily = () => QUOTES[Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 86400000) % QUOTES.length];
 const $ = id => document.getElementById(id);
 const today = () => new Date().toLocaleDateString('en-CA');
 const esc = s => String(s).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
@@ -44,7 +45,7 @@ function party(text) {
 function home() {
   const d = day(), t = eaten();
   return `<div class="slides">${[4,1,3,5,2].map((n, i) => `<img src="images/p${n}.jpg" alt="" style="animation-delay:${i * 4 - (Date.now() / 1000) % 20 - 20}s">`).join('')}</div>
-  <div class="card hello" onclick="$('qt').textContent = QUOTES[++quote % QUOTES.length]"><img src="images/noga.jpg" alt="נוגה"><div><h2>היי נוגה</h2><span id="qt">${QUOTES[quote % QUOTES.length]}</span></div></div>
+  <div class="card hello"><img src="images/noga.jpg" alt="נוגה"><div><h2>היי נוגה</h2><small>${icon('bell')} אל תשכחי!</small><div class="quote">${daily()}</div></div></div>
   <div class="card"><div class="ring" style="--p:${Math.min(100, t.k / GOAL.k * 100)}"><div><b>${Math.round(t.k)}</b><small>מתוך ${GOAL.k}</small></div></div>
     ${bar('חלבון', t.p, GOAL.p)}${bar('פחמימות', t.c, GOAL.c)}${bar('שומן', t.f, GOAL.f)}</div>
   ${diary()}
@@ -251,5 +252,17 @@ function remind() {
 }
 setInterval(remind, 60 * 60 * 1000);
 setInterval(() => { if (rest > 0) { rest--; if ($('rt')) $('rt').textContent = rest; if (!rest) party('חוזרים לסט!'); } }, 1000);
-$('splash').onclick = () => $('splash').classList.add('out');
+function dailyReminder() {
+  const b = document.createElement('button');
+  b.className = 'daily';
+  b.innerHTML = `${icon('bell')}<span><b>אל תשכחי!</b><br>${daily()}</span>`;
+  b.onclick = () => b.remove();
+  document.body.append(b);
+  setTimeout(() => b.remove(), 6000);
+  if (window.Notification?.permission === 'granted' && localStorage.getItem('nogaDaily') !== today()) {
+    new Notification('אל תשכחי!', { body:daily() });
+    localStorage.setItem('nogaDaily', today());
+  }
+}
+$('splash').onclick = () => { $('splash').classList.add('out'); $('splash').onclick = null; setTimeout(dailyReminder, 1800); };
 render();
