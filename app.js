@@ -345,3 +345,48 @@ const baseRender = render;
 render = () => { baseRender(); if (tab === 0) enhanceHome(); };
 shownTab = -1;
 render();
+
+// ===== הערכה לפי כמויות ביתיות =====
+// משקל ליחידה / פרוסה, בגרמים (הערכה, אפשר לשנות)
+const PIECE = {'לחם מלא':35,'מוצרלה':25,'צהובה':20,'ביצים':55,'עגבנייה':120,'מלפפון':100,'פלפל':150,'בצל':110,'גזר':70,'אבוקדו':150,'בננה':110,'תפוח':180,'תפוז':150,'אגס':170,'אפרסק':130,'קיווי':75,'תמרים':8,'תות':12,'פיתה':80,'טורטייה':60,'ביסקוויט':10,'זיתים':4,'חזה עוף':150,'פרגית':100,'תפוח אדמה':150,'בטטה אפויה':200};
+const CUP = {'אורז מבושל':160,'פסטה מבושלת':140,'קינואה':170,'שיבולת שועל':90,'גרנולה':110,'חלב 3%':240,'חלב שקדים':240};
+const ALIAS = {'לחם':'לחם מלא','ביצה':'ביצים','עגבניה':'עגבנייה','עגבניות':'עגבנייה','מלפפונים':'מלפפון','אורז':'אורז מבושל','פסטה':'פסטה מבושלת','עוף':'חזה עוף','טונה':'טונה במים','יוגורט':'יוגורט חלבון','קוטג':'קוטג׳ 5%','חלב':'חלב 3%','גבינה צהובה':'צהובה','טחינה':'טחינה גולמית','שמן':'שמן זית','בטטה':'בטטה אפויה','תמר':'תמרים','זית':'זיתים'};
+const WORDS = {'חצי':.5,'רבע':.25,'שליש':.33,'אחד':1,'אחת':1,'שני':2,'שתי':2,'שתיים':2,'שלוש':3,'שלושה':3,'ארבע':4,'ארבעה':4};
+
+function parseLine(line) {
+  const keys = [...Object.keys(FOODS), ...Object.keys(ALIAS)].sort((a, b) => b.length - a.length);
+  const key = keys.find(k => line.includes(k));
+  if (!key) return null;
+  const n = ALIAS[key] || key, rest = line.replace(key, ' ');
+  let q = parseFloat(rest.match(/\d+(\.\d+)?/)?.[0]) || 0;
+  const word = rest.split(/\s+/).find(w => WORDS[w]);
+  if (!q && word) q = WORDS[word];
+  if (/וחצי/.test(rest)) q = (q || 1) + .5;
+  if (/וחצי/.test(rest) === false && /ורבע/.test(rest)) q = (q || 1) + .25;
+  let one;
+  if (/גרם|ג׳|מ״ל/.test(rest)) one = 1;
+  else if (/כפית|כפיות/.test(rest)) one = 5;
+  else if (/כף|כפות/.test(rest)) one = n === 'שמן זית' ? 14 : 16;
+  else if (/כוס/.test(rest)) one = CUP[n] || 150;
+  else if (q >= 10 && !/יחיד|פרוס/.test(rest)) one = 1;
+  else one = PIECE[n] || 100;
+  return { n, g: Math.round((q || 1) * one) };
+}
+
+function estimate() {
+  const lines = $('est').value.split(/[,\n+]/).map(s => s.trim()).filter(Boolean);
+  if (!lines.length) return toast('כתבי מה אכלת');
+  const missed = [];
+  lines.forEach(l => { const r = parseLine(l); r ? items.push(r) : missed.push(l); });
+  render();
+  if (items.length) openCart();
+  if (missed.length) toast('לא זיהיתי: ' + missed.join(', '));
+}
+
+const renderBeforeEstimate = render;
+render = () => {
+  renderBeforeEstimate();
+  if (tab !== 1 || view !== 'סופר') return;
+  $('cart').insertAdjacentHTML('afterend', `<div class="card"><h3>מה אכלתי, בערך</h3><textarea id="est" rows="4" style="width:100%;font:inherit" placeholder="2 פרוסות לחם, 3 פרוסות מוצרלה, חצי עגבנייה, כף שמן זית"></textarea><div class="row"><button class="main" onclick="estimate()">חישוב</button></div></div>`);
+};
+render();
