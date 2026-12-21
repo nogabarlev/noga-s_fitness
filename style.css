@@ -81,3 +81,4 @@ nav button.on { background:var(--soft); }
 #splash h1, #splash p, .start { z-index:2; }
 nav { padding-bottom:calc(10px + env(safe-area-inset-bottom)); }
 summary { margin-top:10px; cursor:pointer; color:var(--mute); }
+.row + .chips { margin-top:16px; margin-bottom:16px; }
