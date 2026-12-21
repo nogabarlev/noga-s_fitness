@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Noga’s fitness</title>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600&family=Assistant:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="splash">
+    <img src="images/p4.jpg" alt=""><div class="orb"></div>
+    <h1 dir="ltr">Noga’s<br>fitness</h1>
+    <p>לחצי על העיגול כדי להתחיל</p>
+  </div>
+  <main id="screen"></main>
+  <div id="sheet" onclick="if(event.target===this)closeSheet()"></div>
+  <nav id="nav"></nav>
+  <div id="toast" role="status"></div>
+  <script src="app.js"></script>
+</body>
+</html>
