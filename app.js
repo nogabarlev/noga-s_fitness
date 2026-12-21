@@ -274,3 +274,74 @@ if (incoming) {
   if (n >= 0) { day().s = n; save(); render(); toast(`הצעדים עודכנו: ${n}`); }
   history.replaceState(null, '', location.pathname);
 }
+
+let left = false, openMacro = '', pickedDay = today();
+const MACROS = { 'חלבון':'p', 'פחמימות':'c', 'שומן':'f' };
+const IDEAS = [['חזה עוף',120],['יוגורט חלבון',200],['קוטג׳ 5%',150],['טונה במים',100],['ביצים',110],['עדשים מבושלות',200],['טופו',150]];
+
+function enhanceHome() {
+  const ring = document.querySelector('.ring'), card = ring.closest('.card'), t = eaten();
+
+  // לחיצה על העיגול: כמה אכלתי / כמה נשאר
+  const rest_ = Math.round(GOAL.k - t.k);
+  if (left) ring.firstElementChild.innerHTML = `<b>${Math.abs(rest_)}</b><small>${rest_ >= 0 ? 'קלוריות נשארו' : 'מעל היעד'}</small>`;
+  ring.tabIndex = 0; ring.setAttribute('role', 'button');
+  ring.onclick = () => { left = !left; render(); };
+  ring.onkeydown = e => { if (e.key === 'Enter') ring.onclick(); };
+  ring.insertAdjacentHTML('afterend', '<small class="hint">לחיצה על העיגול או על שורה מציגה עוד</small>');
+
+  // לחיצה על חלבון / פחמימות / שומן: מאיפה זה הגיע
+  card.querySelectorAll('.bar').forEach(barEl => {
+    const label = barEl.previousElementSibling, name = label.textContent.split(':')[0], key = MACROS[name];
+    const b = document.createElement('button');
+    b.className = 'tap'; b.setAttribute('aria-expanded', openMacro === name);
+    label.before(b); b.append(label, barEl);
+    b.onclick = () => { openMacro = openMacro === name ? '' : name; render(); };
+    if (openMacro !== name) return;
+    const sums = {};
+    day().meals.flatMap(m => m.items).forEach(i => sums[i.n] = (sums[i.n] || 0) + total([i])[key]);
+    const top = Object.entries(sums).filter(x => x[1] >= .5).sort((a, z) => z[1] - a[1]).slice(0, 3);
+    b.insertAdjacentHTML('afterend', `<div class="src">${top.map(([n, v]) => `${esc(n)}: ${Math.round(v)} ג׳`).join('<br>') || 'עדיין אין מה להציג היום'}</div>`);
+  });
+
+  card.insertAdjacentHTML('afterend', ideas(t) + week());
+}
+
+function ideas(t) {
+  const need = Math.round(GOAL.p - t.p), room = GOAL.k - t.k;
+  if (need < 10) return '';
+  const list = IDEAS.map(([n, g]) => ({ n, g, v: total([{ n, g }]) })).filter(x => x.v.k <= room)
+    .sort((a, z) => z.v.p / z.v.k - a.v.p / a.v.k).slice(0, 3);
+  if (!list.length) return '';
+  return `<div class="card"><h3>חסרים עוד ${need} ג׳ חלבון</h3>${list.map(x => `<button class="idea" onclick="pickIdea('${x.n}',${x.g})"><span>${x.n}, ${x.g} ג׳</span><span>${Math.round(x.v.p)} ג׳ חלבון</span></button>`).join('')}</div>`;
+}
+function pickIdea(n, g) {
+  tab = 1; view = 'סופר'; render();
+  openFood(LIST.findIndex(f => f[0] === n));
+  $('fg').value = g; live();
+}
+
+function week() {
+  const days = Array.from({ length:7 }, (_, i) => {
+    const d = new Date(); d.setDate(d.getDate() - 6 + i);
+    const key = d.toLocaleDateString('en-CA'), rec = data[key];
+    return { key, rec, name: d.toLocaleDateString('he-IL', { weekday:'narrow' }), t: total(rec?.meals.flatMap(m => m.items) || []) };
+  });
+  const max = Math.max(GOAL.k, ...days.map(d => d.t.k));
+  const p = days.find(d => d.key === pickedDay) || days[6];
+  return `<div class="card"><h3>השבוע שלי</h3><div class="week">${days.map(d => `<button class="${d === p ? 'on' : ''}" onclick="pickedDay='${d.key}'; render()" aria-label="${d.key}: ${Math.round(d.t.k)} קלוריות"><span class="col"><i style="height:${d.t.k / max * 100}%"></i></span>${d.name}</button>`).join('')}</div>
+  <p>${Math.round(p.t.k)} קלוריות, ${Math.round(p.t.p)} ג׳ חלבון<br>${(p.rec?.w || 0) / 1000} ליטר מים, ${p.rec?.s || 0} צעדים</p></div>`;
+}
+
+// בחלון המוצר: כמה מהיעד היומי יתמלא אחרי ההוספה
+const baseLive = live;
+live = () => {
+  baseLive();
+  const t = total([...day().meals.flatMap(m => m.items), ...items, { n:sel[0], g:+$('fg').value }]);
+  $('lv').insertAdjacentHTML('beforeend', `<br><small>עם מה שבעגלה: ${Math.round(t.k)} מתוך ${GOAL.k} קלוריות, ${Math.round(t.p)} מתוך ${GOAL.p} ג׳ חלבון</small>`);
+};
+
+const baseRender = render;
+render = () => { baseRender(); if (tab === 0) enhanceHome(); };
+shownTab = -1;
+render();
