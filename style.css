@@ -82,3 +82,7 @@ nav button.on { background:var(--soft); }
 nav { padding-bottom:calc(10px + env(safe-area-inset-bottom)); }
 summary { margin-top:10px; cursor:pointer; color:var(--mute); }
 .row + .chips { margin-top:16px; margin-bottom:16px; }
+.quote { font:600 19px Fredoka, Assistant, sans-serif; color:var(--lil); }
+.daily { position:fixed; z-index:7; top:calc(12px + env(safe-area-inset-top)); inset-inline:12px; max-width:436px; margin:auto; display:flex; gap:12px; align-items:center; text-align:start; background:#fff; border-radius:22px; padding:14px 18px; box-shadow:0 8px 30px #0003; animation:dropin .9s ease both; }
+.daily .ic { flex:none; width:32px; height:32px; color:var(--lil); }
+@keyframes dropin { from { opacity:0; transform:translateY(-120%); } }
