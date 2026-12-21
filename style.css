@@ -74,4 +74,10 @@ nav button.on { background:var(--soft); }
 #splash h1 { font-size:52px; font-weight:400; line-height:1.05; margin:0; }
 .start { background:#ffffffe6; color:#261f33; text-shadow:none !important; border-radius:40px; padding:13px 40px; animation-delay:.5s !important; }
 @keyframes soft { from { opacity:0; transform:translateY(10px); } }
-.snap { display:block; text-align:center; background:var(--lil); color:#fff; font-weight:700; border-radius:18px; padding:14px; margin-bottom:10px; cursor:pointer; }
+
+#splash { height:100vh; height:100dvh; min-height:-webkit-fill-available; background:#1a1716; padding-bottom:calc(8vh + env(safe-area-inset-bottom)); }
+#splash::before { content:""; position:absolute; inset:0; z-index:1; background:linear-gradient(transparent 45%, #000c); }
+.bg img { opacity:1; object-position:center; }
+#splash h1, #splash p, .start { z-index:2; }
+nav { padding-bottom:calc(10px + env(safe-area-inset-bottom)); }
+summary { margin-top:10px; cursor:pointer; color:var(--mute); }
