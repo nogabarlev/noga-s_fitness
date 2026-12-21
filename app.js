@@ -7,7 +7,7 @@ const FOODS = Object.fromEntries(LIST.map(f => [f[0], f.slice(3)]));
 const PATHS = { cart:'M3 4h2l2.5 11h10L20 7H6M9 20h.1M17 20h.1', today:'M3 11 12 3l9 8M5 10v10h14V10', food:'M7 3v18M4 3v5a3 3 0 0 0 6 0V3M17 21V3c-3 2-4 6-3 10h3', train:'M3 9v6M6 6v12M18 6v12M21 9v6M6 12h12', bell:'M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 21h4', drop:'M12 3s7 7 7 12a7 7 0 0 1-14 0c0-5 7-12 7-12z', plus:'M12 5v14M5 12h14', x:'M6 6l12 12M18 6 6 18' };
 const icon = n => `<svg class="ic" viewBox="0 0 24 24"><path d="${PATHS[n]}"/></svg>`;
 const art = () => 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#e9e0f8"/><circle cx="50" cy="50" r="28" fill="#fff"/></svg>');
-const src = f => /^(https:|data:)/.test(f[2]) ? f[2] : LOCAL[f[2]] ? `images/food/${LOCAL[f[2]]}.jpg` : `https://www.themealdb.com/images/ingredients/${encodeURIComponent(f[2])}-Small.png`;
+const src = f => !f[2] ? art() : /^(https:|data:)/.test(f[2]) ? f[2] : LOCAL[f[2]] ? `images/food/${LOCAL[f[2]]}.jpg` : `https://www.themealdb.com/images/ingredients/${encodeURIComponent(f[2])}-Small.png`;
 const pic = f => `<img loading="lazy" src="${src(f)}" alt="${f[0]}" onerror="this.onerror=null; this.src=art()">`;
 let view = 'סופר', query = '', exCat = 'רגליים', exSel = null;
 let cat = 'הכל', sel = null;
@@ -66,7 +66,10 @@ function food() {
   const t = total(items), shown = LIST.filter(f => (cat === 'הכל' || f[1] === cat) && f[0].includes(query));
   const tabs = `<div class="chips">${['סופר','מתכונים'].map(v => `<button class="${v === view ? 'on' : ''}" onclick="view='${v}'; render()">${v}</button>`).join('')}</div>`;
   if (view === 'מתכונים') return tabs + recipes();
-  return tabs + `<button id="cart" onclick="openCart()" aria-label="העגלה שלי">${icon('cart')}<b>${items.length}</b></button><h2>הסופר של נוגה</h2><label class="snap">צילום ארוחה וחישוב ערכים<input type="file" accept="image/*" hidden onchange="addPhoto(this.files[0])"></label><div class="row"><input id="q" placeholder="חיפוש מוצר" value="${esc(query)}" onchange="query=this.value.trim(); render()"><button onclick="online()">חיפוש ברשת</button></div><div class="chips">${['הכל','חלבון','חלב','פחמימות','פירות','ירקות','שומן','מתוקים','מהרשת'].map(c => `<button class="${c === cat ? 'on' : ''}" onclick="cat='${c}'; render()">${c}</button>`).join('')}</div>
+  return tabs + `<button id="cart" onclick="openCart()" aria-label="העגלה שלי">${icon('cart')}<b>${items.length}</b></button><div class="card"><h3>הקלדה ידנית</h3><div class="row"><input id="mn" list="all" placeholder="מה אכלת?"><input id="mg" type="number" min="1" placeholder="גרם"></div>
+  <datalist id="all">${LIST.map(f => `<option value="${f[0]}">`).join('')}</datalist>
+  <details><summary>מוצר שלא ברשימה? ערכים ל-100 גרם</summary><div class="row">${[['mk','קלוריות'],['mp','חלבון'],['mc','פחמימות'],['mf','שומן']].map(([id, label]) => `<input id="${id}" type="number" min="0" placeholder="${label}">`).join('')}</div></details>
+  <div class="row"><button class="main" onclick="typed()">${icon('plus')} הוספה לעגלה</button></div></div><h2>הסופר של נוגה</h2><div class="row"><input id="q" placeholder="חיפוש מוצר" value="${esc(query)}" onchange="query=this.value.trim(); render()"><button onclick="online()">חיפוש ברשת</button></div><div class="chips">${['הכל','חלבון','חלב','פחמימות','פירות','ירקות','שומן','מתוקים','מהרשת','שלי'].map(c => `<button class="${c === cat ? 'on' : ''}" onclick="cat='${c}'; render()">${c}</button>`).join('')}</div>
   <div class="grid">${shown.map((f, i) => `<button class="item" style="--i:${i}" onclick="openFood(${LIST.indexOf(f)})">${pic(f)}<b>${f[0]}</b><small>${Math.round(f[3])} קל׳ ל-100 ג׳</small><small>חלבון ${Math.round(f[4])} · פחמ׳ ${Math.round(f[5])} · שומן ${Math.round(f[6])}</small></button>`).join('')}</div>
   ${day().meals.map((m, x) => `<div class="card">${m.photo ? `<img class="thumb" src="${m.photo}" alt="">` : ''}${m.items.map(i => `${i.n} ${i.g} ג׳`).join(', ')}<div class="row"><button onclick="editMeal(${x})">עריכה</button></div></div>`).join('')}`;
 }
@@ -90,6 +93,16 @@ function addItem() {
     fly.remove(); $('cart')?.animate([{ scale:1 }, { scale:1.35, rotate:'-12deg' }, { scale:1 }], 450);
   };
 }
+function typed() {
+  const name = clean($('mn').value), g = +$('mg').value;
+  if (!name || !(g > 0)) return toast('צריך שם וכמות בגרמים');
+  if (!FOODS[name]) {
+    if ($('mk').value === '') return toast('המוצר לא ברשימה, פתחי והזיני ערכים ל-100 גרם');
+    const f = [name, 'שלי', '', ...['mk','mp','mc','mf'].map(id => +$(id).value || 0)];
+    LIST.push(f); data.custom.push(f); FOODS[name] = f.slice(3); save();
+  }
+  items.push({ n:name, g }); render(); toast('נוסף לעגלה');
+}
 function openCart() {
   const t = total(items);
   slot ||= nextSlot();
@@ -97,7 +110,6 @@ function openCart() {
     ${items.map((i, x) => `<div class="line">${pic(LIST.find(f => f[0] === i.n))}<span>${i.n}</span><input type="number" min="0" value="${i.g}" aria-label="גרם" onchange="items[${x}].g=+this.value; openCart()"><button aria-label="הסרה" onclick="items.splice(${x},1); render(); openCart()">${icon('x')}</button></div>`).join('') || '<p>העגלה ריקה</p>'}
     <div class="sum">${[['קלוריות',t.k],['חלבון',t.p],['פחמימות',t.c],['שומן',t.f]].map(([n,v]) => `<div><b>${Math.round(v)}</b>${n}</div>`).join('')}</div>
     <label>לאיזו ארוחה? <select onchange="slot=this.value">${data.slots.map(s => `<option ${s.n === slot ? 'selected' : ''}>${s.n}</option>`).join('')}</select></label>
-    <label>צילום הארוחה <input type="file" accept="image/*" onchange="addPhoto(this.files[0])"></label>
     <div class="row"><button class="main" onclick="saveMeal()">סיימתי, שמירת ארוחה</button><button onclick="closeSheet()">להמשיך בקניות</button></div>
     <h3>שמירה כמתכון שלי</h3><div class="row"><input id="rn" placeholder="שם המתכון"></div><div class="row"><input id="rh" placeholder="אופן ההכנה"><button onclick="addRecipe()">שמירת מתכון</button></div></div>`;
   $('sheet').className = 'on';
@@ -159,28 +171,6 @@ function addRecipe() {
   const n = clean($('rn').value);
   if (!n || !items.length) return toast('צריך שם ומוצרים בעגלה');
   (data.recipes ||= []).push([n, clean($('rh').value), items.map(i => [i.n, i.g])]); save(); toast('המתכון נשמר');
-}
-async function addPhoto(file) {
-  if (!file) return;
-  const img = await createImageBitmap(file);
-  const shrink = w => { const c = document.createElement('canvas'); c.width = w; c.height = w * img.height / img.width; c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', .8); };
-  photo = shrink(160);
-  toast('מנתחת את התמונה...');
-  try {
-    const r = await fetch('/analyze', { method:'POST', headers:{ 'content-type':'application/json' }, body:JSON.stringify({ image:shrink(1024).split(',')[1] }) });
-    if (!r.ok) throw new Error();
-    const found = (await r.json()).items.filter(i => +i.g > 0);
-    if (!found.length) return toast('לא זיהיתי אוכל בתמונה');
-    for (const i of found) {
-      const base = clean(String(i.n)) + ' (צילום)';
-      let name = base, x = 2;
-      while (FOODS[name]) name = `${base} ${x++}`;
-      const f = [name, 'מצילום', photo, ...[i.k, i.p, i.c, i.f].map(v => (+v || 0) * 100 / i.g)];
-      LIST.push(f); data.custom.push(f); FOODS[name] = f.slice(3);
-      items.push({ n:name, g:Math.round(i.g) });
-    }
-    save(); render(); openCart(); toast('זו הערכה, כדאי לבדוק את הגרמים');
-  } catch { toast('הניתוח נכשל. ודאי שהשרת רץ והמפתח תקין'); }
 }
 function saveMeal() {
   if (!items.length) return toast('קודם מוסיפים מרכיב');
