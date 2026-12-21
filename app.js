@@ -266,3 +266,11 @@ function dailyReminder() {
 }
 $('splash').onclick = () => { $('splash').classList.add('out'); $('splash').onclick = null; setTimeout(dailyReminder, 1800); };
 render();
+
+// צעדים שמגיעים מ"קיצורי דרך" באייפון: index.html?steps=1234
+const incoming = new URLSearchParams(window.location?.search || '').get('steps');
+if (incoming) {
+  const n = Math.round(parseFloat(incoming.replace(/,/g, '')));
+  if (n >= 0) { day().s = n; save(); render(); toast(`הצעדים עודכנו: ${n}`); }
+  history.replaceState(null, '', location.pathname);
+}
