@@ -27,13 +27,14 @@ function gh() {
   return null;
 }
 function saveGH() {
-  localStorage.setItem('nogaGH', JSON.stringify({ o:$('go').value.trim(), r:$('gr').value.trim(), t:$('gt').value.trim() }));
+  localStorage.setItem('nogaGH', JSON.stringify({ o:$('go').value.trim(), r:$('gr').value.trim(), t:$('gt').value.replace(/\s/g, '') }));
   closeSheet(); toast('נשמר. עכשיו לחצי שוב על הפעולה');
 }
 async function upload(path, base64) {
   const g = gh(), url = `https://api.github.com/repos/${g.o}/${g.r}/contents/${path}`;
   const headers = { Authorization:`Bearer ${g.t}`, Accept:'application/vnd.github+json' };
   const old = await fetch(url, { headers, cache:'no-store' });
+  if (old.status === 401) localStorage.removeItem('nogaGH');
   if (!old.ok && old.status !== 404) throw Error(old.status);
   const sha = old.ok ? (await old.json()).sha : undefined;
   const res = await fetch(url, { method:'PUT', headers, body:JSON.stringify({ message:'update ' + path, content:base64, sha }) });
