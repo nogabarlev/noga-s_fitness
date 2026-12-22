@@ -259,3 +259,158 @@ render = () => {
   if (admin && gone.length) s.insertAdjacentHTML('beforeend', `<details class="card"><summary>מתכונים שנמחקו (${gone.length})</summary>${gone.map(([name, x]) => `<div class="line"><span>${esc(name)}</span><button onclick="setRecipeHidden(${x}, false)">החזרה</button></div>`).join('')}</details>`);
 };
 render();
+
+// ===== עריכת מוצרים, קטגוריות ועריכת מתכונים =====
+data.rename ||= {}; data.cats ||= {}; data.editR ||= {};
+const CATS = ['חלבון','חלב','פחמימות','פירות','ירקות','שומן','מתוקים','שלי'];
+const both = key => ({ ...pub[key], ...data[key] });
+const newName = n => both('rename')[n] || n;
+const options = (list, chosen) => list.map(v => `<option ${v === chosen ? 'selected' : ''}>${v}</option>`).join('');
+
+function moveKey(o, a, b) {
+  if (!o || a === b || !(a in o)) return;
+  if (!(b in o)) o[b] = o[a];
+  delete o[a];
+}
+const fixParts = parts => parts.forEach(p => p[0] = newName(p[0]));
+
+// מחיל שמות, קטגוריות ומתכונים ערוכים על כל המידע
+function applyEdits() {
+  for (const [a, b] of Object.entries(both('rename'))) {
+    if (a === b) continue;
+    [FOODS, PIECE, CUP, data.foodImg, data.hide, data.cats, pub.food, pub.hide, pub.cats].forEach(o => moveKey(o, a, b));
+    for (const k in ALIAS) if (ALIAS[k] === a) ALIAS[k] = b;
+    ALIAS[a] = b;
+  }
+  [...LIST, ...data.custom, ...pub.foods].forEach(f => f[0] = newName(f[0]));
+  const seen = new Set();
+  for (let i = 0; i < LIST.length; i++) {
+    if (seen.has(LIST[i][0])) { LIST.splice(i--, 1); continue; }
+    seen.add(LIST[i][0]);
+    LIST[i][1] = both('cats')[LIST[i][0]] || LIST[i][1];
+  }
+  Object.values(data).forEach(d => d?.meals?.forEach(m => m.items.forEach(i => i.n = newName(i.n))));
+  items.forEach(i => i.n = newName(i.n));
+  IDEAS.forEach(p => p[0] = newName(p[0]));
+
+  // עותק בשם החדש, כדי שהאפליקציה תכיר אותו כבר בטעינה
+  for (const b of Object.values(both('rename'))) {
+    const f = LIST.find(f => f[0] === b);
+    if (f && !data.custom.some(c => c[0] === b)) data.custom.push([...f]);
+  }
+
+  const edits = both('editR'), names = new Set();
+  [RECIPES, data.recipes || [], pub.recipes].forEach(list => list.forEach(r => {
+    const e = edits[r[0]];
+    if (e) { r[0] = e[0]; r[1] = e[1]; r[2] = e[2].map(p => [...p]); }
+    fixParts(r[2]);
+  }));
+  [RECIPES, data.recipes || []].forEach(list => {
+    for (let i = 0; i < list.length; i++) {
+      if (names.has(list[i][0])) list.splice(i--, 1); else names.add(list[i][0]);
+    }
+  });
+}
+
+// שינוי שם, כולל שרשרת של שינויים קודמים
+function chain(key, from, to, value, current) {
+  for (const [k, v] of Object.entries(both(key))) if (current(v) === from) data[key][k] = value;
+  data[key][from] = value; data[key][to] = value;
+}
+
+// --- עריכת מוצר ---
+const openFoodBeforeEdit = openFood;
+openFood = n => {
+  openFoodBeforeEdit(n);
+  if (!admin) return;
+  const [name, c] = LIST[n];
+  $('sheet').firstElementChild.insertAdjacentHTML('beforeend', `<h3>עריכת מוצר</h3><div class="row"><input id="en" value="${esc(name)}"><select id="ec">${options([...new Set([...CATS, c])], c)}</select><button class="main" onclick="saveFood(${n})">שמירה</button></div>`);
+};
+function saveFood(n) {
+  const old = LIST[n][0], name = clean($('en').value), c = $('ec').value;
+  if (!name || TREIF.test(name)) return toast('צריך שם תקין');
+  if (name !== old && FOODS[name]) return toast('כבר יש מוצר בשם הזה');
+  data.cats[old] = c;
+  if (name !== old) { chain('rename', old, name, name, v => v); data.cats[name] = c; }
+  applyEdits(); save(); closeSheet(); render(); toast('המוצר עודכן, לא לשכוח לפרסם');
+}
+
+// --- קטגוריה למוצר חדש ---
+const typedBefore = typed;
+typed = () => {
+  $('mn').value = newName(clean($('mn').value));
+  const name = $('mn').value, isNew = !FOODS[name], c = $('mcat').value;
+  typedBefore();
+  if (!isNew || !FOODS[name]) return;
+  data.cats[name] = c; applyEdits(); save(); render();
+};
+
+// --- עריכת מתכון ---
+let draft = null;
+function editRecipe(x) {
+  const r = allRecipes()[x];
+  draft = { old:r[0], name:r[0], how:r[1], parts:r[2].map(p => [...p]) };
+  drawDraft();
+}
+function drawDraft() {
+  const foods = LIST.map(f => f[0]);
+  panel(`<h2>עריכת מתכון</h2>
+    <div class="row"><input value="${esc(draft.name)}" aria-label="שם" oninput="draft.name=this.value"></div>
+    <div class="row"><textarea rows="4" style="width:100%;font:inherit" aria-label="אופן ההכנה" oninput="draft.how=this.value">${esc(draft.how)}</textarea></div>
+    ${draft.parts.map(([n, g], i) => `<div class="row"><select aria-label="מוצר" onchange="draft.parts[${i}][0]=this.value">${options(foods, n)}</select><input type="number" min="1" value="${g}" aria-label="גרם" style="max-width:90px" onchange="draft.parts[${i}][1]=+this.value"><button aria-label="הסרה" onclick="draft.parts.splice(${i},1); drawDraft()">${icon('x')}</button></div>`).join('')}
+    <div class="row"><button onclick="draft.parts.push([LIST[0][0], 100]); drawDraft()">${icon('plus')} הוספת מצרך</button></div>
+    <div class="row"><button class="main" onclick="saveRecipe()">שמירה</button><button onclick="closeSheet()">ביטול</button></div>`);
+}
+function saveRecipe() {
+  const name = clean(draft.name), how = clean(draft.how);
+  if (!name || !draft.parts.length || draft.parts.some(p => !(p[1] > 0))) return toast('צריך שם, מצרכים וכמויות');
+  if (name !== draft.old && allRecipes().some(r => r[0] === name)) return toast('כבר יש מתכון בשם הזה');
+  chain('editR', draft.old, name, [name, how, draft.parts], v => v[0]);
+  data.hideR[name] = false;
+  applyEdits(); save(); closeSheet(); render(); toast('המתכון עודכן, לא לשכוח לפרסם');
+}
+
+// --- פרסום, כולל העריכות ---
+publish = async () => {
+  const g = gh();
+  if (!g) return;
+  toast('מפרסמת, לא לסגור...');
+  try {
+    await queue;
+    for (const n in data.foodImg) if (data.foodImg[n].startsWith('data:')) data.foodImg[n] = await uploadImage(data.foodImg[n]);
+    for (const n in data.exImg) for (let i = 0; i < data.exImg[n].length; i++)
+      if (data.exImg[n][i].startsWith('data:')) data.exImg[n][i] = await uploadImage(data.exImg[n][i]);
+    save();
+    const res = await fetch(`https://api.github.com/repos/${g.o}/${g.r}/contents/content.json`, { headers:{ Authorization:`Bearer ${g.t}`, Accept:'application/vnd.github.raw+json' }, cache:'no-store' });
+    if (res.status === 401) localStorage.removeItem('nogaGH');
+    if (!res.ok && res.status !== 404) throw Error(res.status);
+    const old = res.ok ? await res.json() : {};
+    // מעדכן את התוכן הקודם לפי השמות החדשים, כדי שלא יהיו כפילויות
+    old.foods?.forEach(f => f[0] = newName(f[0]));
+    for (const [a, b] of Object.entries(both('rename'))) [old.food, old.hide, old.cats].forEach(o => moveKey(o, a, b));
+    old.recipes = old.recipes?.map(r => both('editR')[r[0]] || r);
+    const merge = (a = [], b = [], i = 0) => [...new Map([...a, ...b].map(x => [x[i], x])).values()];
+    const join = key => ({ ...old[key], ...data[key] });
+    const next = {
+      food:{ ...old.food, ...data.foodImg }, ex:{ ...old.ex, ...data.exImg },
+      video:join('video'), hide:join('hide'), hideR:join('hideR'),
+      rename:join('rename'), cats:join('cats'), editR:join('editR'),
+      foods:merge(old.foods, data.custom), exList:merge(old.exList, data.ex, 1), recipes:merge(old.recipes, data.recipes)
+    };
+    await upload('content.json', await toBase64(new Blob([JSON.stringify(next)])));
+    pub = next; applyEdits(); render(); toast('פורסם! יופיע אצל כולם בעוד כמה דקות');
+  } catch (e) { toast('הפרסום נכשל (' + e.message + ')'); }
+};
+
+const renderBeforeEdits = render;
+render = () => {
+  applyEdits();
+  renderBeforeEdits();
+  if (tab !== 1) return;
+  if (view === 'סופר') $('mk').closest('details').insertAdjacentHTML('beforeend', `<div class="row"><label>קטגוריה <select id="mcat">${options(CATS, 'שלי')}</select></label></div>`);
+  else if (admin) $('screen').querySelectorAll('button[onclick^="cook("]').forEach(b => {
+    const x = +b.getAttribute('onclick').match(/\d+/)[0];
+    b.insertAdjacentHTML('afterend', ` <button onclick="editRecipe(${x})">עריכה</button>`);
+  });
+};
+render();
