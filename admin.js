@@ -1,4 +1,4 @@
-// ===== מנהלת, פרסום לכולם, סרטונים ויומן אימונים =====
+// ===== מנהלת, פרסום לכולם, סרטונים ויומן אימונים =====// ===== מנהלת, פרסום לכולם, סרטונים ויומן אימונים =====
 const ADMIN_HASH = '38b9cdc52de293403b2d15081d1d448747b53da59084f0d9bcd036eb943ccdec';
 let pub = { food:{}, ex:{}, video:{}, foods:[], exList:[], recipes:[] };
 let admin = localStorage.getItem('nogaAdmin') === '1';
@@ -195,7 +195,7 @@ publish = async () => {
     const merge = (a = [], b = [], i = 0) => [...new Map([...a, ...b].map(x => [x[i], x])).values()];
     const next = {
       food:{ ...old.food, ...data.foodImg }, ex:{ ...old.ex, ...data.exImg },
-      video:{ ...old.video, ...data.video }, hide:{ ...old.hide, ...data.hide },
+      video:{ ...old.video, ...data.video }, hide:{ ...old.hide, ...data.hide }, hideR:{ ...old.hideR, ...data.hideR },
       foods:merge(old.foods, data.custom), exList:merge(old.exList, data.ex, 1), recipes:merge(old.recipes, data.recipes)
     };
     await upload('content.json', await toBase64(new Blob([JSON.stringify(next)])));
@@ -231,4 +231,31 @@ render = () => {
 };
 render();
 
+// ===== מחיקת מתכונים =====
+data.hideR ||= {};
+const recipeHidden = n => ({ ...pub.hideR, ...data.hideR })[n];
+function setRecipeHidden(x, v) {
+  if (v && !confirm('למחוק את המתכון?')) return;
+  data.hideR[allRecipes()[x][0]] = v; save(); render();
+  toast(v ? 'המתכון נמחק, לא לשכוח לפרסם' : 'המתכון הוחזר, לא לשכוח לפרסם');
+}
+const addRecipeBefore = addRecipe;
+addRecipe = () => {
+  const n = clean($('rn').value);
+  if (recipeHidden(n)) data.hideR[n] = false;
+  addRecipeBefore();
+};
+const renderBeforeRecipes = render;
+render = () => {
+  renderBeforeRecipes();
+  if (tab !== 1 || view !== 'מתכונים') return;
+  const s = $('screen'), all = allRecipes();
+  s.querySelectorAll('button[onclick^="cook("]').forEach(b => {
+    const x = +b.getAttribute('onclick').match(/\d+/)[0];
+    if (recipeHidden(all[x][0])) b.closest('.card').remove();
+    else if (admin) b.insertAdjacentHTML('afterend', ` <button onclick="setRecipeHidden(${x}, true)">מחיקה</button>`);
+  });
+  const gone = all.map((r, x) => [r[0], x]).filter(r => recipeHidden(r[0]));
+  if (admin && gone.length) s.insertAdjacentHTML('beforeend', `<details class="card"><summary>מתכונים שנמחקו (${gone.length})</summary>${gone.map(([name, x]) => `<div class="line"><span>${esc(name)}</span><button onclick="setRecipeHidden(${x}, false)">החזרה</button></div>`).join('')}</details>`);
+};
 render();
