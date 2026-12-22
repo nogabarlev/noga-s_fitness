@@ -6,7 +6,7 @@ data.foodImg ||= {}; data.video ||= {}; data.log ||= [];
 
 const panel = html => { $('sheet').innerHTML = `<div class="panel">${html}</div>`; $('sheet').className = 'on'; };
 const foodImg = n => data.foodImg[n] || pub.food[n];
-const videoOf = n => data.video[n] || pub.video[n];
+const videoOf = n => n in data.video ? data.video[n] : pub.video[n];
 
 function loginForm() {
   panel(`<h2>כניסת מנהלת</h2><div class="row"><input id="au" placeholder="שם משתמש" autocapitalize="off" autocorrect="off"></div><div class="row"><input id="ap" type="password" placeholder="סיסמה"></div><div class="row"><button class="main" onclick="login()">כניסה</button><button onclick="closeSheet()">סגירה</button></div>`);
@@ -134,4 +134,101 @@ fetch('content.json?t=' + Date.now(), { cache:'no-store' }).then(r => r.ok ? r.j
   pub.recipes.forEach(r => { if (!allRecipes().some(a => a[0] === r[0])) RECIPES.push(r); });
   render();
 }).catch(() => {});
+render();
+
+// ===== תמונות כקבצים, מחיקת סרטון והסרת מוצרים =====
+data.hide ||= {};
+const isHidden = n => ({ ...pub.hide, ...data.hide })[n];
+let queue = Promise.resolve();
+// העלאות אחת אחרי השנייה, כדי שלא יתנגשו
+const uploadImage = dataUrl => {
+  const job = queue.then(async () => {
+    const path = `media/${Date.now()}-${Math.floor(Math.random() * 1e6)}.jpg`, g = gh();
+    await upload(path, dataUrl.split(',')[1]);
+    return `https://raw.githubusercontent.com/${g.o}/${g.r}/HEAD/${path}`;
+  });
+  queue = job.catch(() => {});
+  return job;
+};
+async function shrink(file) {
+  const img = await createImageBitmap(file), c = document.createElement('canvas');
+  c.width = 400; c.height = 400 * img.height / img.width;
+  c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', .7);
+}
+setFoodImg = async (name, file) => {
+  if (!file || !gh()) return;
+  toast('מעלה תמונה...');
+  try {
+    data.foodImg[name] = await uploadImage(await shrink(file));
+    save(); closeSheet(); render(); toast('התמונה עלתה, לא לשכוח לפרסם');
+  } catch (e) { toast('ההעלאה נכשלה (' + e.message + ')'); }
+};
+const baseSwapImg = swapImg;
+swapImg = async files => {
+  if (!admin) return baseSwapImg(files);
+  if (!files.length || !gh()) return;
+  const name = exSel[1];
+  toast('מעלה תמונות...');
+  try {
+    const urls = [];
+    for (const f of [...files].slice(0, 2)) urls.push(await uploadImage(await shrink(f)));
+    data.exImg[name] = urls; save(); closeSheet(); render(); toast('התמונות עלו, לא לשכוח לפרסם');
+  } catch (e) { toast('ההעלאה נכשלה (' + e.message + ')'); }
+};
+
+publish = async () => {
+  const g = gh();
+  if (!g) return;
+  toast('מפרסמת, לא לסגור...');
+  try {
+    await queue;
+    // תמונות ישנות ששמורות בטלפון הופכות לקבצים
+    for (const n in data.foodImg) if (data.foodImg[n].startsWith('data:')) data.foodImg[n] = await uploadImage(data.foodImg[n]);
+    for (const n in data.exImg) for (let i = 0; i < data.exImg[n].length; i++)
+      if (data.exImg[n][i].startsWith('data:')) data.exImg[n][i] = await uploadImage(data.exImg[n][i]);
+    save();
+    const res = await fetch(`https://api.github.com/repos/${g.o}/${g.r}/contents/content.json`, { headers:{ Authorization:`Bearer ${g.t}`, Accept:'application/vnd.github.raw+json' }, cache:'no-store' });
+    if (res.status === 401) localStorage.removeItem('nogaGH');
+    if (!res.ok && res.status !== 404) throw Error(res.status);
+    const old = res.ok ? await res.json() : {};
+    const merge = (a = [], b = [], i = 0) => [...new Map([...a, ...b].map(x => [x[i], x])).values()];
+    const next = {
+      food:{ ...old.food, ...data.foodImg }, ex:{ ...old.ex, ...data.exImg },
+      video:{ ...old.video, ...data.video }, hide:{ ...old.hide, ...data.hide },
+      foods:merge(old.foods, data.custom), exList:merge(old.exList, data.ex, 1), recipes:merge(old.recipes, data.recipes)
+    };
+    await upload('content.json', await toBase64(new Blob([JSON.stringify(next)])));
+    pub = next; render(); toast('פורסם! יופיע אצל כולם בעוד כמה דקות');
+  } catch (e) { toast('הפרסום נכשל (' + e.message + ')'); }
+};
+
+const openExBefore = openEx;
+openEx = n => {
+  openExBefore(n);
+  const name = EX[n][1], box = $('sheet').firstElementChild, imgs = !data.exImg[name] && pub.ex[name];
+  if (imgs) box.firstElementChild.outerHTML = `<span class="move">${imgs.map(u => `<img src="${u}" alt="">`).join('')}</span>`;
+  if (admin && videoOf(name)) box.insertAdjacentHTML('beforeend', `<div class="row"><button onclick="removeVideo(${n})">מחיקת הסרטון</button></div>`);
+};
+function removeVideo(n) { data.video[EX[n][1]] = ''; save(); closeSheet(); toast('הסרטון הוסר, לא לשכוח לפרסם'); }
+
+const openFoodBefore = openFood;
+openFood = n => {
+  openFoodBefore(n);
+  if (admin) $('sheet').firstElementChild.insertAdjacentHTML('beforeend', `<div class="row"><button onclick="setHidden(${n}, true)">הסרת המוצר מהסופר</button></div>`);
+};
+function setHidden(n, v) { data.hide[LIST[n][0]] = v; save(); closeSheet(); render(); toast(v ? 'המוצר הוסר, לא לשכוח לפרסם' : 'המוצר הוחזר, לא לשכוח לפרסם'); }
+
+const renderBeforeHide = render;
+render = () => {
+  renderBeforeHide();
+  if (tab !== 1 || view !== 'סופר') return;
+  const s = $('screen');
+  s.querySelectorAll('.grid .item').forEach(b => { if (isHidden(LIST[b.getAttribute('onclick').match(/\d+/)[0]][0])) b.remove(); });
+  s.querySelectorAll('#all option').forEach(o => { if (isHidden(o.value)) o.remove(); });
+  const gone = LIST.map((f, n) => [f[0], n]).filter(x => isHidden(x[0]));
+  if (admin && gone.length) s.insertAdjacentHTML('beforeend', `<details class="card"><summary>מוצרים שהוסרו (${gone.length})</summary>${gone.map(([name, n]) => `<div class="line"><span>${esc(name)}</span><button onclick="setHidden(${n}, false)">החזרה</button></div>`).join('')}</details>`);
+};
+render();
+
 render();
